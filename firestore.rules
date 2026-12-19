@@ -1,0 +1,42 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ユーザー個人データ
+    match /users/{uid} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+
+      // 読書記録（本棚）
+      match /user_books/{bookId} {
+        allow read, write: if request.auth != null && request.auth.uid == uid;
+      }
+
+      // 届いた感想の手紙箱
+      match /deliveries/{deliveryId} {
+        allow read: if request.auth != null && request.auth.uid == uid;
+        // クライアントからはお気に入りフラグの更新のみ許可
+        allow update: if request.auth != null && request.auth.uid == uid
+                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isFavorite']);
+        allow create, delete: if false; // Cloud Functions 経由
+      }
+    }
+
+    // 書籍マスター情報
+    match /books/{bookId} {
+      allow read: if request.auth != null;
+      allow create: if request.auth != null;
+      allow update, delete: if false;
+    }
+
+    // 感想プール
+    match /reviews/{reviewId} {
+      // クライアントからの直接閲覧を全面禁止（完全匿名性を担保）
+      allow read: if false;
+      allow create: if request.auth != null
+                   && request.resource.data.uid == request.auth.uid
+                   && request.resource.data.text.size() >= 20
+                   && request.resource.data.text.size() <= 2000;
+      allow update, delete: if false;
+    }
+  }
+}
